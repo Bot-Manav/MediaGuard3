@@ -10,18 +10,19 @@ This module is SEPARATE from image analysis because:
 
 import re
 import os
-import joblib
 import numpy as np
 from typing import Dict, Any, List, Optional
 from collections import Counter
 from .download_datasets import ensure_datasets
+from .model_integrity import DEFAULT_MODELS_DIR, ModelIntegrityError, safe_joblib_load
 
 
-# Ensure CSV datasets are present for fake news utilities that may read them.
-try:
-    ensure_datasets()
-except Exception as _e:
-    print(f"Warning: dataset downloader failed: {_e}")
+# Ensure CSV datasets only when explicitly opted in via environment variable.
+if os.getenv("AUTO_DOWNLOAD_DATASETS", "0") == "1":
+    try:
+        ensure_datasets()
+    except Exception as _e:
+        print(f"Warning: dataset downloader failed: {_e}")
 
 
 class FakeNewsDetectionEngine:
@@ -36,9 +37,9 @@ class FakeNewsDetectionEngine:
     """
     
     def __init__(self):
-        # ML Model paths
-        self.model_path = "models/fake_news_model.pkl"
-        self.vectorizer_path = "models/fake_news_vectorizer.pkl"
+        # ML Model paths (verified against models/sha256_manifest.json before loading)
+        self.model_path = str(DEFAULT_MODELS_DIR / "fake_news_model.pkl")
+        self.vectorizer_path = str(DEFAULT_MODELS_DIR / "fake_news_vectorizer.pkl")
         self.model = None
         self.vectorizer = None
         self.feature_names = None
@@ -46,15 +47,23 @@ class FakeNewsDetectionEngine:
         self._load_models()
 
     def _load_models(self):
-        """Load the trained ML models if they exist."""
+        """Verify SHA-256 integrity and load the trained ML models if they exist."""
         try:
             if os.path.exists(self.model_path) and os.path.exists(self.vectorizer_path):
-                self.model = joblib.load(self.model_path)
-                self.vectorizer = joblib.load(self.vectorizer_path)
+                self.model = safe_joblib_load(self.model_path, allowed_dir=DEFAULT_MODELS_DIR)
+                self.vectorizer = safe_joblib_load(self.vectorizer_path, allowed_dir=DEFAULT_MODELS_DIR)
                 self.feature_names = self.vectorizer.get_feature_names_out()
-                print("ML models for fake news detection loaded successfully.")
+                print("ML models for fake news detection verified and loaded successfully.")
+        except ModelIntegrityError as e:
+            self.model = None
+            self.vectorizer = None
+            self.feature_names = None
+            print(f"Model integrity check failed for fake news models: {e}")
         except Exception as e:
-            print(f"Error loading ML models: {e}")
+            self.model = None
+            self.vectorizer = None
+            self.feature_names = None
+            print(f"Error loading ML models: {type(e).__name__}")
     
     def _get_explainability_signals(self, text: str) -> List[str]:
         """Extra feature importance from the model to provide human-readable reasons."""

@@ -1,6 +1,13 @@
 """
 Module 5: Verification & Re-Upload Check
 Checks if uploaded content matches protected fingerprints.
+
+Note:
+    SHA-256 exact matching and imagehash perceptual Hamming comparison are real
+    checks. `_check_face_similarity()` is a [PROTOTYPE/MOCK] positional
+    character-comparison placeholder paired with the dimension-based MD5
+    placeholder in `fingerprint_generator.py`; it is NOT real biometric face
+    recognition.
 """
 
 from typing import Dict, Any, List, Optional
@@ -152,8 +159,9 @@ class VerificationEngine:
                               hash1: Optional[str], 
                               hash2: Optional[str]) -> float:
         """
-        Calculate face embedding similarity (0-100).
-        MVP: Simplified - in production would use actual face embedding distance.
+        [PROTOTYPE/MOCK] Placeholder face-embedding similarity (0-100).
+        Compares hex characters positionally against a dimension-based MD5
+        placeholder hash. Does NOT measure biometric or facial similarity.
         """
         if not hash1 or not hash2:
             return 0.0

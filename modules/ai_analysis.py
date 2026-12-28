@@ -1,10 +1,13 @@
 """
-Module: AI Analysis Engine (Microsoft AI-only)
+Module: AI Analysis Engine (Hybrid Local ML + Azure AI)
 Classifies uploaded media into:
 - 🟢 Real & Safe
 - 🔴 Deepfake / Manipulated
 - 🟡 Real but Sensitive (Private)
-Uses Microsoft Foundry / Azure AI exclusively. No local ML models are referenced.
+Combines the local DeepfakeAnalyzer (pickled scikit-learn `.pkl` model in
+`models/`, verified via `models/sha256_manifest.json`) with optional Microsoft
+Azure Content Safety / Language API calls when configured via environment
+variables.
 """
 
 import os
@@ -16,15 +19,16 @@ from .deepfake_analyzer import DeepfakeAnalyzer
 from .download_datasets import ensure_datasets
 
 
-# Ensure CSV datasets are present (no-op if already downloaded)
-try:
-    ensure_datasets()
-except Exception as _e:
-    print(f"Warning: dataset downloader failed: {_e}")
+# Ensure CSV datasets only when explicitly opted in via environment variable.
+if os.getenv("AUTO_DOWNLOAD_DATASETS", "0") == "1":
+    try:
+        ensure_datasets()
+    except Exception as _e:
+        print(f"Warning: dataset downloader failed: {_e}")
 
 
 class AIAnalysisEngine:
-    """Microsoft AI-powered analysis engine for media classification"""
+    """Hybrid analysis engine combining local DeepfakeAnalyzer and optional Azure AI."""
 
     def __init__(self):
         # Azure / Foundry credentials from environment

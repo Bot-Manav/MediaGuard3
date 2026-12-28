@@ -9,7 +9,8 @@ Usage:
     python repickle_deepfake_model.py
 
 Optional env var:
-    DEEPFAKE_MODEL_PATH - path to existing model to load
+    DEEPFAKE_MODEL_PATH - path to existing model inside models/ (must match
+                          models/sha256_manifest.json before loading)
 """
 
 from __future__ import annotations
@@ -18,6 +19,17 @@ import os
 import sys
 import time
 import traceback
+
+REPO_ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), '..'))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
+from modules.model_integrity import (
+    DEFAULT_MODELS_DIR,
+    ModelIntegrityError,
+    compute_sha256,
+    safe_joblib_load,
+)
 
 try:
     import joblib
@@ -43,9 +55,12 @@ def main():
 
     try:
         start = time.time()
-        model = joblib.load(src)
+        model = safe_joblib_load(src, allowed_dir=DEFAULT_MODELS_DIR)
         dur = (time.time() - start) * 1000.0
-        print(f'Loaded model in {dur:.0f} ms')
+        print(f'Verified and loaded model in {dur:.0f} ms')
+    except ModelIntegrityError as e:
+        print('Model integrity verification failed:', e)
+        return 4
     except Exception as e:
         print('Failed to load model:', e)
         print(traceback.format_exc())
@@ -57,7 +72,10 @@ def main():
 
     try:
         joblib.dump(model, dst)
+        new_sha256 = compute_sha256(dst)
         print('Repickled model to', dst)
+        print(f'SHA-256 ({dst_name}): {new_sha256}')
+        print('Update models/sha256_manifest.json after reviewing the repickled artifact.')
         return 0
     except Exception as e:
         print('Failed to dump model:', e)

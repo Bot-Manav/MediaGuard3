@@ -1,0 +1,6 @@
+{
+  "deepfake_model.pkl": "e886623d53ed99455cd4e06fe4d5d4213535406d0580a4fe1c4551ce34bc4d40",
+  "deepfake_model_sklearn_1_8_0.pkl": "bb7da027e98130bc98bb31c733dcfae158d206ff02f5b0dc33ef3c0c13333062",
+  "fake_news_model.pkl": "a0644d5b142b0244e41167b14b7e223dfaa85ba243c61625de231f9e8f248b30",
+  "fake_news_vectorizer.pkl": "933f9d171a7e7827feb29c731b84ce68ce351e490276fbe8d7bcf8746f000109"
+}

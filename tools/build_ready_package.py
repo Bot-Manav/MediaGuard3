@@ -58,8 +58,8 @@ def main():
     files_to_copy = [
         ROOT / 'streamlit_app.py',
         ROOT / 'requirements.txt',
+        ROOT / 'smoke_test.py',
         ROOT / 'mg3' / 'DEPLOYMENT_CHECKLIST.md',
-        ROOT / 'mg3' / 'smoke_test.py',
     ]
 
     for f in files_to_copy:
@@ -125,7 +125,7 @@ streamlit run streamlit_app.py --server.port 8502 --server.address 0.0.0.0
 4. (Optional) Run smoke test to verify deepfake model loads:
 
 ```powershell
-python mg3/smoke_test.py
+python smoke_test.py
 ```
 
 Deployment
@@ -146,40 +146,78 @@ def _workflow_content():
 on:
   push:
     branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
-    - uses: actions/checkout@v4
+      # NOTE (SEC-18): Pin each action below to a verified full 40-char commit SHA
+      # when network access to upstream GitHub releases is available.
+      - uses: actions/checkout@v4
 
-    - name: Set up Python
-      uses: actions/setup-python@v5
-      with:
-        python-version: '3.11'
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
 
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
 
-    - name: Run smoke test (optional)
-      env:
-        DEEPFAKE_MODEL_PATH: ${{ secrets.DEEPFAKE_MODEL_PATH }}
-      run: |
-        python mg3/smoke_test.py || true
+      - name: Run smoke test
+        env:
+          DEEPFAKE_MODEL_PATH: ${{ vars.DEEPFAKE_MODEL_PATH }}
+        run: |
+          python smoke_test.py
 
-    - name: 'Login to Azure'
-      uses: azure/login@v1
-      with:
-        creds: ${{ secrets.AZURE_CREDENTIALS }}
+      - name: Upload artifact for deployment job
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-app
+          path: |
+            .
+            !antenv/
+            !.git/
+            !.env
+            !.env.*
+            !__pycache__/
+            !**/__pycache__/
 
-    - name: 'Deploy to Azure WebApp'
-      uses: azure/webapps-deploy@v2
-      with:
-        app-name: ${{ secrets.AZURE_WEBAPP_NAME }}
-        package: '.'
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      # NOTE (SEC-18): Pin each action below to a verified full 40-char commit SHA
+      # when network access to upstream GitHub releases is available.
+      - name: Download artifact from build job
+        uses: actions/download-artifact@v4
+        with:
+          name: python-app
+
+      - name: Login to Azure (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy to Azure Web App
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ secrets.AZURE_WEBAPP_NAME }}
+          slot-name: 'Production'
 '''
 
 if __name__ == '__main__':

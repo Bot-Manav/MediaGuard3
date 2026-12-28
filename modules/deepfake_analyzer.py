@@ -18,9 +18,10 @@ from __future__ import annotations
 import os
 import time
 import json
-import traceback
 import logging
 from typing import Any, Dict, Optional
+
+from .model_integrity import ModelIntegrityError, safe_joblib_load
 
 try:
     from PIL import Image
@@ -50,24 +51,21 @@ if not logger.handlers:
 
 # Resolve model path relative to this file: ../models/deepfake_model.pkl
 _MODULE_DIR = os.path.dirname(__file__)
-_DEFAULT_MODEL_PATH = os.path.normpath(
-    os.path.join(_MODULE_DIR, '..', 'models', 'deepfake_model.pkl')
-)
+_MODELS_DIR = os.path.normpath(os.path.join(_MODULE_DIR, '..', 'models'))
+_DEFAULT_MODEL_PATH = os.path.join(_MODELS_DIR, 'deepfake_model.pkl')
 
 
 def _load_model(path: Optional[str] = None):
-    # Allow explicit override via environment variable for production deployments
+    # Allow explicit override via environment variable (validated to stay inside
+    # models/ and verified against models/sha256_manifest.json before loading).
     env_path = os.getenv('DEEPFAKE_MODEL_PATH')
-    # If DEEPFAKE_MODEL_PATH set, trust it. Otherwise, prefer a repickled
-    # model that matches the runtime sklearn version: deepfake_model_sklearn_*.pkl
     if env_path:
         path = path or env_path
     else:
         # Search for repickled models in the same models directory as default
         try:
             import glob
-            models_dir = os.path.dirname(_DEFAULT_MODEL_PATH)
-            candidates = glob.glob(os.path.join(models_dir, 'deepfake_model_sklearn_*.pkl'))
+            candidates = glob.glob(os.path.join(_MODELS_DIR, 'deepfake_model_sklearn_*.pkl'))
             # Prefer highest-version candidate by lexical sort of version numbers
             if candidates:
                 # Extract numeric version components for robust comparison
@@ -91,19 +89,18 @@ def _load_model(path: Optional[str] = None):
     if joblib is None:
         logger.error('joblib not available in runtime; deepfake model cannot be loaded')
         return None, 'joblib not available in runtime'
-    if not os.path.exists(path):
-        logger.warning('deepfake model file not found at %s', path)
-        return None, f'model file not found: {path}'
-
     try:
         start = time.time()
-        model = joblib.load(path)
+        model = safe_joblib_load(path, allowed_dir=_MODELS_DIR)
         dur = (time.time() - start) * 1000.0
-        logger.info('deepfake model loaded from %s (%.0fms)', path, dur)
+        logger.info('deepfake model verified and loaded from %s (%.0fms)', os.path.basename(path), dur)
         return model, None
+    except ModelIntegrityError as e:
+        logger.error('deepfake model integrity verification failed: %s', e)
+        return None, f'model integrity verification failed: {e}'
     except Exception as e:
-        logger.exception('failed to load deepfake model from %s', path)
-        return None, f'failed to load model: {e}'
+        logger.exception('failed to load deepfake model from %s', os.path.basename(path))
+        return None, f'failed to load model: {type(e).__name__}'
 
 
 # Load once at import time
@@ -273,9 +270,8 @@ class DeepfakeAnalyzer:
             return result
 
         except Exception as exc:  # pragma: no cover - defensive
-            tb = traceback.format_exc()
-            result.update({'analysis_failed': True, 'error': f'analysis exception: {exc}\n{tb}'})
-            telemetry.update({'analysis_failed': True, 'error': str(exc)})
+            result.update({'analysis_failed': True, 'error': 'analysis failed due to an internal error'})
+            telemetry.update({'analysis_failed': True, 'error': type(exc).__name__})
             logger.exception('Deepfake analysis exception')
             _emit_telemetry_if_enabled(telemetry)
             return result

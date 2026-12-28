@@ -1,0 +1,59 @@
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+antenv/
+ENV/
+
+# Environment variables & local secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Logs & temporary outputs
+*.log
+*.tmp
+*.part
+temp/
+tmp/
+datasets/
+
+# Local databases
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Keys & certificates
+*.pem
+*.key
+*.p12
+*.pfx
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Packaging outputs
+MediaGuard_ready/
+dist/
+build/
+*.egg-info/
+
+# Note: Runtime ML models in models/*.pkl are currently tracked and verified
+# via models/sha256_manifest.json. Consider migrating them to Git LFS or
+# external artifact storage for future releases.

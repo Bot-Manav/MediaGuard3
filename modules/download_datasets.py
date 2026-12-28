@@ -4,10 +4,12 @@ Helper: download_datasets
 Downloads required CSV datasets into a top-level `datasets/` folder if missing.
 Uses only `requests` and standard libraries so it works on Azure App Service.
 """
+import hashlib
+import hmac
 import os
 import sys
 import requests
-from typing import Dict, Tuple
+from typing import Dict, Optional
 
 
 FILES = {
@@ -16,6 +18,23 @@ FILES = {
     "gossipcop_fake.csv": "https://github.com/Bot-Manav/MediaGuard3/releases/download/csv/gossipcop_fake.csv",
     "gossipcop_real.csv": "https://github.com/Bot-Manav/MediaGuard3/releases/download/csv/gossipcop_real.csv",
 }
+
+# Optional SHA-256 digests for downloaded datasets. Populate with verified
+# offline checksums before enabling unattended downloads in production.
+EXPECTED_SHA256: Dict[str, Optional[str]] = {
+    "politifact_fake.csv": None,
+    "politifact_real.csv": None,
+    "gossipcop_fake.csv": None,
+    "gossipcop_real.csv": None,
+}
+
+
+def _file_sha256(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _get_project_root() -> str:
@@ -70,8 +89,20 @@ def ensure_datasets(datasets_dir: str = None) -> Dict[str, str]:
                 if total:
                     sys.stdout.write("\n")
 
-                # final sanity check
+                # final sanity check + optional SHA-256 verification
                 if os.path.exists(tmp_path) and os.path.getsize(tmp_path) > 0:
+                    expected_hash = EXPECTED_SHA256.get(fname)
+                    if expected_hash:
+                        actual_hash = _file_sha256(tmp_path)
+                        if not hmac.compare_digest(actual_hash, expected_hash.lower()):
+                            os.remove(tmp_path)
+                            msg = f"failed: SHA-256 mismatch for {fname}"
+                            print(msg)
+                            results[fname] = msg
+                            continue
+                    else:
+                        print(f"Warning: no SHA-256 checksum configured for {fname}; integrity unverified.")
+
                     os.replace(tmp_path, dest_path)
                     print(f"Saved: {dest_path}")
                     results[fname] = "downloaded"

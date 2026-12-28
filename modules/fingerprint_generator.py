@@ -2,8 +2,9 @@
 Module 3: Fingerprint Generation Engine
 Generates multiple types of fingerprints for media:
 - Cryptographic hash (SHA-256)
-- Perceptual hash (detects similar images)
-- Face embedding hash (if faces detected)
+- Perceptual hash (imagehash average hash, or non-crypto statistical fallback)
+- Face embedding hash ([PROTOTYPE/MOCK]: dimension-based MD5 placeholder, NOT
+  a real biometric face embedding)
 """
 
 import hashlib
@@ -101,30 +102,24 @@ class FingerprintGenerator:
             mean = np.mean(img_array, axis=(0, 1))
             std = np.std(img_array, axis=(0, 1))
             
-            # Create hash from statistics
+            # Create non-cryptographic fallback checksum from image RGB statistics
             stats_str = f"{mean[0]:.2f},{mean[1]:.2f},{mean[2]:.2f},{std[0]:.2f},{std[1]:.2f},{std[2]:.2f}"
-            return hashlib.md5(stats_str.encode()).hexdigest()[:16]
+            return hashlib.md5(stats_str.encode(), usedforsecurity=False).hexdigest()[:16]
         except Exception:
             return "0" * 16
     
     def _generate_face_embedding_hash(self, image: Image.Image) -> Optional[str]:
         """
-        Generate face embedding hash.
-        MVP: Placeholder - in production would use face_recognition or similar.
+        [PROTOTYPE/MOCK] Placeholder face-embedding hash.
+        Does NOT detect faces or compute biometric embeddings. It hashes only
+        the image dimensions (`{width}x{height}`) with MD5 as a structural
+        placeholder for the hackathon demo, so two completely different images
+        of identical resolution produce the exact same value.
         """
-        # In production, this would:
-        # 1. Detect faces in image
-        # 2. Extract face embeddings
-        # 3. Hash the embeddings
-        
-        # For MVP, return None (no face detection implemented)
-        # This is acceptable for hackathon - explain it's conceptual
-        
-        # Placeholder: hash of image dimensions (simulates face detection)
         try:
             width, height = image.size
             placeholder = f"{width}x{height}"
-            return hashlib.md5(placeholder.encode()).hexdigest()[:32]
+            return hashlib.md5(placeholder.encode(), usedforsecurity=False).hexdigest()[:32]
         except Exception:
             return None
     

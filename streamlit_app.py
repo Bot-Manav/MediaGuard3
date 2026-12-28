@@ -6,9 +6,11 @@ Streamlit Web Application
 import streamlit as st
 import tempfile
 import os
+import logging
 from pathlib import Path
 from typing import Optional, Dict, Any
-import traceback
+
+logger = logging.getLogger("mg.app")
 
 from modules.media_upload import MediaUploadHandler
 from modules.ai_analysis import AIAnalysisEngine
@@ -512,10 +514,10 @@ def render_upload_analyze_tab(persona: str):
                     
                     st.success("✅ Multi-modal analysis complete!" + (" Media processed securely and removed from memory." if uploaded_file else ""))
                     
-                except Exception as e:
-                    st.error(f"❌ Error during analysis: {str(e)}")
-                    st.code(traceback.format_exc())
-                    st.info("💡 Please try uploading again. Your file was not stored.")
+                except Exception:
+                    logger.exception("Error during multi-modal analysis")
+                    st.error("❌ An unexpected error occurred during analysis. Please try again.")
+                    st.info("💡 Your file was not stored.")
     
     else:
         st.info("👆 **Get Started:** Enter text above for fake news analysis, or upload an image for deepfake detection, or both!")
@@ -583,8 +585,9 @@ def render_verification_tab():
                     # Cleanup
                     upload_handler.cleanup(media_data)
                     
-                except Exception as e:
-                    st.error(f"❌ Verification error: {str(e)}")
+                except Exception:
+                    logger.exception("Error during content verification")
+                    st.error("❌ Verification failed due to an internal error. Please try again.")
     
     else:
         st.info("👆 Upload content to verify against protected database.")

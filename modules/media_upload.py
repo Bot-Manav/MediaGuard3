@@ -5,11 +5,16 @@ No long-term storage - files are processed in memory and deleted immediately.
 """
 
 import io
+import logging
 import tempfile
 from pathlib import Path
 from typing import Optional, Dict, Any
 from PIL import Image
 import streamlit as st
+
+logger = logging.getLogger("mg.upload")
+
+ALLOWED_SUFFIXES = {'.jpg', '.jpeg', '.png', '.webp'}
 
 
 class MediaUploadHandler:
@@ -23,32 +28,30 @@ class MediaUploadHandler:
         Process uploaded file securely.
         Returns media data dictionary or None if processing fails.
         """
+        temp_path = None
         try:
+            # Validate file extension against an explicit allowlist
+            raw_suffix = Path(uploaded_file.name).suffix.lower()
+            if raw_suffix not in ALLOWED_SUFFIXES:
+                st.error("Unsupported file type. Allowed formats: JPG, JPEG, PNG, WEBP.")
+                return None
+
             # Read file into memory
             file_bytes = uploaded_file.read()
             
             # Validate file size (max 10MB)
             max_size = 10 * 1024 * 1024  # 10MB
             if len(file_bytes) > max_size:
-                st.error(f"File too large. Maximum size: 10MB")
+                st.error("File too large. Maximum size: 10MB")
                 return None
             
-            # Create temporary file for processing
-            temp_file = tempfile.NamedTemporaryFile(
-                delete=False,
-                suffix=Path(uploaded_file.name).suffix
-            )
-            temp_file.write(file_bytes)
-            temp_file.close()
-            
-            self.temp_files.append(temp_file.name)
-            
-            # Load image with PIL for validation
+            # Load and validate image with PIL before writing temp file
             try:
-                image = Image.open(io.BytesIO(file_bytes))
-                image.verify()  # Verify it's a valid image
+                verify_img = Image.open(io.BytesIO(file_bytes))
+                verify_img.verify()  # Verify it's a valid image
+                verify_img.close()
                 
-                # Reopen for actual use (verify() closes the file)
+                # Reopen for actual use (verify() invalidates the handle)
                 image = Image.open(io.BytesIO(file_bytes))
                 
                 # Get image metadata
@@ -56,16 +59,24 @@ class MediaUploadHandler:
                 format_name = image.format or "UNKNOWN"
                 mode = image.mode
                 
-            except Exception as e:
-                st.warning(f"Image validation warning: {str(e)}")
-                image = Image.open(io.BytesIO(file_bytes))
-                width, height = image.size
-                format_name = image.format or "UNKNOWN"
-                mode = image.mode
+            except Exception:
+                logger.warning("Rejected invalid uploaded image")
+                st.error("Invalid or corrupted image file.")
+                return None
+
+            # Create temporary file with allowlisted suffix for processing
+            temp_file = tempfile.NamedTemporaryFile(
+                delete=False,
+                suffix=raw_suffix
+            )
+            temp_path = temp_file.name
+            self.temp_files.append(temp_path)
+            temp_file.write(file_bytes)
+            temp_file.close()
             
             # Return media data (file path for processing, bytes for hashing)
             return {
-                'file_path': temp_file.name,
+                'file_path': temp_path,
                 'file_bytes': file_bytes,
                 'filename': uploaded_file.name,
                 'size': len(file_bytes),
@@ -76,8 +87,11 @@ class MediaUploadHandler:
                 'image': image
             }
             
-        except Exception as e:
-            st.error(f"Error processing upload: {str(e)}")
+        except Exception:
+            logger.exception("Error processing upload")
+            if temp_path:
+                self.cleanup({'file_path': temp_path})
+            st.error("Error processing upload. Please try again.")
             return None
     
     def cleanup(self, media_data: Optional[Dict[str, Any]]):
